@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import type { AppointmentRecord, AppointmentStatus, DataApi, DocumentRecord, PatientRecord, WorkingBlock } from "@/lib/data/types";
-import { at, MOCK_APPOINTMENTS, MOCK_PATIENTS, MOCK_USERS, MOCK_WORKING_HOURS, miniPdf, ROLE_PERMISSIONS } from "./data";
+import type { AppointmentRecord, AppointmentStatus, BankAccount, DataApi, DocumentRecord, PatientRecord, WorkingBlock } from "@/lib/data/types";
+import { at, MOCK_APPOINTMENTS, MOCK_BANK_ACCOUNTS, MOCK_PATIENTS, MOCK_USERS, MOCK_WORKING_HOURS, miniPdf, ROLE_PERMISSIONS } from "./data";
 
 type MPatient = PatientRecord & { deletedAt: string | null };
 type MAppt = Omit<AppointmentRecord, "patient" | "docs"> & { deletedAt: string | null };
 type MDoc = DocumentRecord & { appointmentId: string; bytes: Uint8Array };
 
-type State = { patients: MPatient[]; appts: MAppt[]; docs: MDoc[]; hours: WorkingBlock[]; googleConnected: boolean };
+type State = { patients: MPatient[]; appts: MAppt[]; docs: MDoc[]; hours: WorkingBlock[]; banks: BankAccount[]; googleConnected: boolean };
 
-const SLOT_MIN = 30;
+const SLOT_MIN = 60;
 
 function seed(): State {
   const patients: MPatient[] = MOCK_PATIENTS.map((p) => ({
@@ -25,14 +25,16 @@ function seed(): State {
       status: s.status, mainReason: s.reason, goals: s.goals ?? null,
       meetLink: type === "VIRTUAL" && s.status !== "CANCELLED" ? "https://meet.google.com/mock-demo-call" : null,
       googleEventId: s.status === "CANCELLED" ? null : `mock_evt_${id.slice(0, 8)}`, syncStatus: s.status === "CANCELLED" ? "SKIPPED" : "SYNCED",
-      uploadToken: randomUUID(), deletedAt: null,
+      uploadToken: randomUUID(), channel: "WHATSAPP", reservationAmount: 1000, expiresAt: null, deletedAt: null,
+      cardReservationUrl: null, cardFullUrl: null, overbooked: false,
+      paymentNote: null, paymentStatus: s.status === "CONFIRMED" ? "SUBMITTED" : s.status === "COMPLETED" ? "VERIFIED" : "NONE",
     });
     for (const name of s.docs ?? []) {
       const bytes = miniPdf(name.replace(/\.pdf$/, "").replace(/-/g, " "));
-      docs.push({ id: randomUUID(), appointmentId: id, name, mime: "application/pdf", size: bytes.length, ref: name, bytes });
+      docs.push({ id: randomUUID(), appointmentId: id, name, mime: "application/pdf", size: bytes.length, ref: name, kind: "LAB", bytes });
     }
   }
-  return { patients, appts, docs, hours: MOCK_WORKING_HOURS.map((h) => ({ ...h })), googleConnected: true };
+  return { patients, appts, docs, hours: MOCK_WORKING_HOURS.map((h) => ({ ...h })), banks: MOCK_BANK_ACCOUNTS.map((b) => ({ ...b })), googleConnected: true };
 }
 
 // Un único estado por proceso (sobrevive al HMR de desarrollo).
@@ -41,8 +43,8 @@ export const mockState = () => (g.__onTimeMock ??= seed());
 export const resetMock = () => (g.__onTimeMock = seed());
 
 const active = <T extends { deletedAt: string | null }>(x: T) => !x.deletedAt;
-const digits = (s: string) => s.replace(/\D/g, "");
 const DAY = 86400_000;
+const isPending = (st: AppointmentStatus) => st === "PENDING_INFO" || st === "PENDING_PAYMENT";
 
 function hydrate(s: State, a: MAppt): AppointmentRecord {
   const patient = s.patients.find((p) => p.id === a.patientId)!;
@@ -67,46 +69,48 @@ export const mockData: DataApi = {
     return true;
   },
 
-  async getBookedRanges(from, to) {
+  async expireStale() {
+    const now = Date.now();
+    for (const a of mockState().appts) {
+      if (isPending(a.status) && a.expiresAt && new Date(a.expiresAt).getTime() < now) a.status = "CANCELLED";
+    }
+  },
+
+  async getBookedRanges(from, to, excludeId) {
+    await mockData.expireStale();
     return mockState()
-      .appts.filter((a) => active(a) && a.status !== "CANCELLED" && new Date(a.startTime) < to && new Date(a.endTime) > from)
+      .appts.filter((a) => a.id !== excludeId && active(a) && a.status !== "CANCELLED" && new Date(a.startTime) < to && new Date(a.endTime) > from)
       .map((a) => ({ start: new Date(a.startTime), end: new Date(a.endTime) }));
   },
 
   async book(p) {
+    await mockData.expireStale();
     const s = mockState();
-    let patient = s.patients.find((x) => active(x) && x.email.toLowerCase() === p.email.toLowerCase());
+    let patient = p.patientId
+      ? s.patients.find((x) => active(x) && x.id === p.patientId)
+      : p.email ? s.patients.find((x) => active(x) && x.email?.toLowerCase() === p.email!.toLowerCase()) : undefined;
+    if (p.patientId && !patient) return { ok: false, code: "PATIENT_NOT_FOUND" };
 
-    if (p.existing) {
-      if (!patient || digits(patient.phone).slice(-7) !== digits(p.phone).slice(-7)) return { ok: false, code: "PATIENT_NOT_FOUND" };
-    }
     // Solapamiento con cualquier cita activa (equivale al EXCLUDE constraint).
-    if (s.appts.some((a) => active(a) && a.status !== "CANCELLED" && new Date(a.startTime) < p.end && new Date(a.endTime) > p.start)) {
+    if (!p.override && s.appts.some((a) => active(a) && !a.overbooked && a.status !== "CANCELLED" && new Date(a.startTime) < p.end && new Date(a.endTime) > p.start)) {
       return { ok: false, code: "SLOT_TAKEN" };
     }
 
-    if (patient) {
-      if (p.existing) patient.healthConditions = p.healthConditions ?? patient.healthConditions;
-      else {
-        patient.birthDate ??= p.birthDate;
-        patient.identificationId ??= p.identificationId;
-        patient.healthConditions ??= p.healthConditions;
-      }
-    } else {
+    if (!patient) {
       patient = {
-        id: randomUUID(), fullName: p.fullName, email: p.email, phone: p.phone, birthDate: p.birthDate,
-        identificationId: p.identificationId, healthConditions: p.healthConditions, notes: null, createdAt: new Date().toISOString(), deletedAt: null,
+        id: randomUUID(), fullName: p.fullName, email: p.email, phone: p.phone, birthDate: null,
+        identificationId: null, healthConditions: null, notes: null, createdAt: new Date().toISOString(), deletedAt: null,
       };
       s.patients.push(patient);
     }
 
     const appt: MAppt = {
       id: randomUUID(), patientId: patient.id, type: p.type, startTime: p.start.toISOString(), endTime: p.end.toISOString(),
-      status: "CONFIRMED", mainReason: p.mainReason, goals: p.goals, meetLink: null, googleEventId: null, syncStatus: "PENDING",
-      uploadToken: randomUUID(), deletedAt: null,
+      status: "PENDING_INFO", mainReason: null, goals: null, meetLink: null, googleEventId: null, syncStatus: "PENDING",
+      uploadToken: randomUUID(), channel: p.channel, reservationAmount: p.amount, paymentStatus: "NONE", paymentNote: null, expiresAt: p.expiresAt.toISOString(), deletedAt: null, cardReservationUrl: null, cardFullUrl: null, overbooked: p.override,
     };
     s.appts.push(appt);
-    return { ok: true, appointmentId: appt.id, patientId: patient.id, uploadToken: appt.uploadToken, patientName: patient.fullName };
+    return { ok: true, appointmentId: appt.id, patientId: patient.id, uploadToken: appt.uploadToken, patientName: patient.fullName, patientEmail: patient.email, patientPhone: patient.phone };
   },
 
   async updateSync(id, v) {
@@ -122,8 +126,9 @@ export const mockData: DataApi = {
 
     const rows = s.appts
       .filter((a) => active(a) && active(s.patients.find((p) => p.id === a.patientId)!))
+      .filter((a) => !f.id || a.id === f.id)
       .filter((a) => !f.patientId || a.patientId === f.patientId)
-      .filter((a) => !f.status || a.status === f.status)
+      .filter((a) => !f.statuses || f.statuses.includes(a.status))
       .filter((a) => !q || s.patients.find((p) => p.id === a.patientId)!.fullName.toLowerCase().includes(q))
       .filter((a) => from === null || new Date(a.startTime).getTime() >= from)
       .filter((a) => to === null || new Date(a.startTime).getTime() < to)
@@ -137,16 +142,72 @@ export const mockData: DataApi = {
     const s = mockState();
     const a = s.appts.find((x) => active(x) && x.uploadToken === token);
     if (!a) return null;
-    return { id: a.id, patientId: a.patientId, startTime: a.startTime, endTime: a.endTime, patientName: s.patients.find((p) => p.id === a.patientId)!.fullName };
+    const p = s.patients.find((x) => x.id === a.patientId)!;
+    return {
+      id: a.id, patientId: a.patientId, startTime: a.startTime, endTime: a.endTime, patientName: p.fullName, patientEmail: p.email,
+      type: a.type, status: a.status, paymentStatus: a.paymentStatus, reservationAmount: a.reservationAmount, paymentNote: a.paymentNote, expiresAt: a.expiresAt,
+      cardReservationUrl: a.cardReservationUrl, cardFullUrl: a.cardFullUrl, mainReason: a.mainReason, goals: a.goals,
+    };
   },
 
-  async countDocuments(appointmentId) {
-    return mockState().docs.filter((d) => d.appointmentId === appointmentId).length;
+  async countDocuments(appointmentId, kind) {
+    return mockState().docs.filter((d) => d.appointmentId === appointmentId && d.kind === kind).length;
   },
 
-  async addDocument(appt, file) {
-    mockState().docs.push({ id: randomUUID(), appointmentId: appt.id, name: file.name, mime: file.mime, size: file.size, ref: file.name, bytes: file.bytes });
+  async addDocument(appt, file, kind) {
+    mockState().docs.push({ id: randomUUID(), appointmentId: appt.id, name: file.name, mime: file.mime, size: file.size, ref: file.name, kind, bytes: file.bytes });
     return true;
+  },
+
+  async saveDetails(id, v) {
+    const a = mockState().appts.find((x) => x.id === id && active(x) && isPending(x.status));
+    if (!a) return false;
+    Object.assign(a, { mainReason: v.mainReason, goals: v.goals, status: "PENDING_PAYMENT" });
+    return true;
+  },
+
+  async confirmReservation(id) {
+    const a = mockState().appts.find((x) => x.id === id && active(x) && x.status === "PENDING_PAYMENT");
+    if (!a) return false;
+    Object.assign(a, { status: "CONFIRMED", paymentStatus: "SUBMITTED", paymentNote: null, expiresAt: null });
+    return true;
+  },
+
+  async setPaymentStatus(id, status) {
+    const a = mockState().appts.find((x) => x.id === id && active(x));
+    if (!a) return false;
+    a.paymentStatus = status;
+    return true;
+  },
+
+  async rejectPayment(id, note, expiresAt) {
+    const a = mockState().appts.find((x) => x.id === id && active(x) && x.status === "CONFIRMED" && x.paymentStatus === "SUBMITTED");
+    if (!a) return false;
+    Object.assign(a, { status: "PENDING_PAYMENT", paymentStatus: "REJECTED", paymentNote: note, expiresAt: expiresAt.toISOString() });
+    return true;
+  },
+
+  async updateAppointment(id, v) {
+    const s = mockState();
+    const a = s.appts.find((x) => x.id === id && active(x));
+    if (!a) return "ERROR";
+    const overbooked = v.overbooked ?? a.overbooked;
+    if (!overbooked && s.appts.some((x) => x.id !== id && active(x) && !x.overbooked && x.status !== "CANCELLED" && new Date(x.startTime) < v.end && new Date(x.endTime) > v.start)) return "SLOT_TAKEN";
+    Object.assign(a, {
+      startTime: v.start.toISOString(), endTime: v.end.toISOString(), type: v.type, reservationAmount: v.amount, mainReason: v.mainReason, goals: v.goals,
+      cardReservationUrl: v.cardReservationUrl, cardFullUrl: v.cardFullUrl, overbooked,
+      ...(v.expiresAt ? { expiresAt: v.expiresAt.toISOString() } : {}),
+    });
+    return "OK";
+  },
+
+  async updatePatient(id, v) {
+    const s = mockState();
+    const p = s.patients.find((x) => x.id === id && active(x));
+    if (!p) return "ERROR";
+    if (v.email && s.patients.some((x) => x.id !== id && active(x) && x.email?.toLowerCase() === v.email!.toLowerCase())) return "EMAIL_TAKEN";
+    Object.assign(p, { fullName: v.fullName, phone: v.phone, email: v.email });
+    return "OK";
   },
 
   async documentUrls(docs) {
@@ -169,6 +230,30 @@ export const mockData: DataApi = {
 
   async getEventId(id) {
     return mockState().appts.find((x) => x.id === id)?.googleEventId ?? null;
+  },
+
+  async listBankAccounts(activeOnly) {
+    return mockState().banks.filter((b) => !activeOnly || b.active).map((b) => ({ ...b }));
+  },
+  async saveBankAccount(a) {
+    const s = mockState();
+    const i = a.id ? s.banks.findIndex((b) => b.id === a.id) : -1;
+    if (i >= 0) s.banks[i] = { ...a, id: a.id! };
+    else s.banks.push({ ...a, id: randomUUID() });
+    return true;
+  },
+  async deleteBankAccount(id) {
+    const s = mockState();
+    const before = s.banks.length;
+    s.banks = s.banks.filter((b) => b.id !== id);
+    return s.banks.length < before;
+  },
+
+  async setCardLinks(id, l) {
+    const a = mockState().appts.find((x) => x.id === id && active(x));
+    if (!a) return false;
+    Object.assign(a, { cardReservationUrl: l.reservation, cardFullUrl: l.full });
+    return true;
   },
 
   async listPatients() {

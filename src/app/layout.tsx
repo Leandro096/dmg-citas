@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { DM_Serif_Display, Inter } from "next/font/google";
+import { Bricolage_Grotesque, Figtree } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const dmSerif = DM_Serif_Display({ variable: "--font-dm-serif", subsets: ["latin"], weight: "400" });
+const body = Figtree({ variable: "--font-body", subsets: ["latin"] });
+const display = Bricolage_Grotesque({ variable: "--font-display-face", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Dra. Mirian Galán | Nutrición Clínica & Estética",
@@ -11,11 +11,11 @@ export const metadata: Metadata = {
 };
 
 // Evita el destello de tema claro cuando la persona ya eligió modo oscuro.
-const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
+const themeScript = `try{var t=localStorage.getItem('theme');if(t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" data-scroll-behavior="smooth" suppressHydrationWarning className={`${inter.variable} ${dmSerif.variable} h-full antialiased`}>
+    <html lang="es" data-scroll-behavior="smooth" suppressHydrationWarning className={`${body.variable} ${display.variable} h-full antialiased`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

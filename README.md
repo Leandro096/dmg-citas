@@ -45,7 +45,7 @@ estudios de ejemplo, Meet falso en citas virtuales y correos que solo se escribe
 | `/history` | `appointments:read` | Historial general con filtros (paciente, estado, fechas) y paginación |
 | `/patients` | `patients:read` | Lista de pacientes |
 | `/patients/[id]` | `patients:read` | Ficha e historial de citas de la paciente |
-| `/settings` | `settings:manage` (solo DOCTOR) | Conectar Google Calendar y editar el horario de atención |
+| `/settings` | `settings:manage` (solo DOCTOR) | Conectar Google Calendar, horario de atención y cuentas bancarias |
 | `/api/auth/google/start` | Solo DOCTOR | Inicia la conexión con Google (en demo la simula) |
 | `/api/auth/google/callback` | Solo DOCTOR | Recibe y guarda (encriptados) los tokens de Google |
 | `/api/mock-files/[id]` | Sesión, solo demo | Sirve los PDF de ejemplo |
@@ -59,14 +59,24 @@ los permisos se verifican además en cada página y Server Action (`src/lib/auth
 |---|:-:|:-:|
 | `appointments:read` / `appointments:write` | ✅ | ✅ |
 | `appointments:delete` (cancelar, eliminar cita o paciente) | ✅ | ❌ |
+| `appointments:override` (sobreturno: varias citas en el mismo horario) | ✅ | ❌ |
 | `patients:read` / `patients:write` | ✅ | ✅ |
 | `settings:manage` (Google y horarios) | ✅ | ❌ |
+
+### Pago con tarjeta (Billet)
+
+Billet no tiene API, así que el sistema no se conecta con ella. Al crear la cita (`/dashboard/new`) el personal puede pegar,
+de forma opcional, dos enlaces que **creó a mano en Billet**: uno por la reserva y otro por el pago completo. Los enlaces de
+Billet vencen a las 24 h (igual que el horario apartado), por eso viven en cada cita y se pueden reemplazar desde *Editar cita*.
+La paciente los ve en el paso de pago, junto a las cuentas bancarias, e igual sube la captura del pago. Su cita queda
+**confirmada condicionalmente** hasta que el personal autorizado valide el pago (*Marcar pagado* / *Rechazar*). Si una casilla
+queda vacía, esa opción no se muestra. Se guardan en `appointments.card_reservation_url` y `card_full_url`.
 
 ## Producción
 
 1. `cp .env.example .env.local` y completa las variables (con Supabase configurado, el modo demo se apaga solo).
 2. **Supabase:** en el SQL Editor ejecuta, en orden, `supabase/migrations/0001_init.sql` y
-   `0002_booking_auth_documents.sql`. Crean las tablas, RLS cerrado (solo el backend accede), el bucket privado
+   `0002_booking_auth_documents.sql`, `0003_prebooking_payment.sql`, `0004_edit_reject_payment.sql`, `0005_card_payment_links.sql` y `0006_overbooking_override.sql`. Crean las tablas, RLS cerrado (solo el backend accede), el bucket privado
    `patient-documents`, la función atómica `book_appointment` y un horario base (lun–vie 9–12 y 14–17).
 3. **Usuarios del portal:**
    ```bash
@@ -113,7 +123,8 @@ Notas de arquitectura:
 - **Server Actions:** la lógica sensible (Google, mutaciones, cifrado) corre solo en el servidor.
 - **Soft-delete:** las tablas con `deleted_at` se filtran siempre; eliminar un paciente oculta sus citas.
 - **Disponibilidad:** horario de atención − citas existentes − eventos ocupados de Google Calendar.
-  La base de datos impide citas solapadas incluso ante reservas simultáneas.
+  La base de datos impide citas solapadas incluso ante reservas simultáneas, salvo un **sobreturno** (`appointments.is_overbook`),
+  que solo puede crear quien tenga el permiso `appointments:override` (la doctora): ignora lo ocupado en ese horario y la cita queda marcada.
 
 ## Scripts
 

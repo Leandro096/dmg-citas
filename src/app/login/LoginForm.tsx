@@ -31,7 +31,7 @@ export function LoginForm({ demo }: { demo?: DemoAccount[] }) {
       </div>
       {state.error && <p role="alert" className="text-sm text-red-700">{state.error}</p>}
       <button type="submit" disabled={pending}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-roseBrand-700 py-2.5 font-semibold text-white shadow-md transition-colors hover:bg-roseBrand-800 disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-roseBrand-500 focus-visible:ring-offset-2 focus-visible:outline-none">
+        className="btn btn-primary w-full">
         {pending ? "Entrando…" : "Entrar"}
       </button>
 

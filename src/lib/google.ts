@@ -89,7 +89,7 @@ export async function createCalendarEvent(input: {
   description: string;
   start: Date;
   end: Date;
-  attendeeEmail: string;
+  attendeeEmail?: string;
   virtual: boolean;
   location?: string;
 }): Promise<{ eventId: string; meetLink?: string } | null> {
@@ -107,7 +107,7 @@ export async function createCalendarEvent(input: {
       location: input.virtual ? undefined : input.location,
       start: { dateTime: input.start.toISOString(), timeZone: tz },
       end: { dateTime: input.end.toISOString(), timeZone: tz },
-      attendees: [{ email: input.attendeeEmail }],
+      attendees: input.attendeeEmail ? [{ email: input.attendeeEmail }] : undefined,
       reminders: { useDefault: false, overrides: [{ method: "email", minutes: 24 * 60 }, { method: "popup", minutes: 60 }] },
       ...(input.virtual
         ? { conferenceData: { createRequest: { requestId: input.appointmentId, conferenceSolutionKey: { type: "hangoutsMeet" } } } }

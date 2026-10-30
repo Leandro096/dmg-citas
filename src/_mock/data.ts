@@ -1,5 +1,5 @@
 // Datos de ejemplo para el modo demo. Las fechas son relativas a "hoy" para que siempre haya citas próximas.
-import type { AppointmentStatus, AppointmentType, PermissionCode, Role } from "@/lib/data/types";
+import type { AppointmentStatus, AppointmentType, BankAccount, PermissionCode, Role } from "@/lib/data/types";
 
 /** Usuarios del panel (solo demo: contraseñas en claro a propósito). */
 export const MOCK_USERS: { id: string; email: string; password: string; fullName: string; role: Role }[] = [
@@ -8,7 +8,7 @@ export const MOCK_USERS: { id: string; email: string; password: string; fullName
 ];
 
 export const ROLE_PERMISSIONS: Record<Role, PermissionCode[]> = {
-  DOCTOR: ["appointments:read", "appointments:write", "appointments:delete", "patients:read", "patients:write", "settings:manage"],
+  DOCTOR: ["appointments:read", "appointments:write", "appointments:delete", "appointments:override", "patients:read", "patients:write", "settings:manage"],
   ASSISTANT: ["appointments:read", "appointments:write", "patients:read", "patients:write"],
 };
 
@@ -16,6 +16,12 @@ export const MOCK_WORKING_HOURS = [1, 2, 3, 4, 5].flatMap((day) => [
   { day, start: "09:00", end: "12:00" },
   { day, start: "14:00", end: "17:00" },
 ]);
+
+/** Cuentas de ejemplo (modo demo). */
+export const MOCK_BANK_ACCOUNTS: BankAccount[] = [
+  { id: "00000000-0000-4000-8000-000000000201", bankName: "Banco Popular Dominicano", holderName: "Mirian Galán", idNumber: "001-0000000-0", accountNumber: "800000000", accountType: "AHORROS", currency: "DOP", notes: null, active: true },
+  { id: "00000000-0000-4000-8000-000000000202", bankName: "Banreservas", holderName: "Mirian Galán", idNumber: "001-0000000-0", accountNumber: "960000000", accountType: "CORRIENTE", currency: "DOP", notes: "Cuenta alterna", active: true },
+];
 
 // --- fechas relativas (hora local RD, UTC-4) ---
 const localDay = (offset: number) => new Date(Date.now() - 4 * 3600_000 + offset * 86400_000);

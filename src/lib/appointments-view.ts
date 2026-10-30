@@ -23,9 +23,11 @@ export async function loadAppointments(f: AppointmentFilter = {}): Promise<{ row
         patientId: r.patientId,
         id: r.id, date: local.slice(0, 10), time: local.slice(11, 16), status: r.status, type: r.type,
         mainReason: r.mainReason, goals: r.goals, meetLink: r.meetLink, syncStatus: r.syncStatus,
-        uploadUrl: `${appUrl()}/documentos/${r.uploadToken}`,
+        link: `${appUrl()}/cita/${r.uploadToken}`, channel: r.channel, paymentStatus: r.paymentStatus, paymentNote: r.paymentNote, amount: r.reservationAmount,
+        cardReservationUrl: r.cardReservationUrl, cardFullUrl: r.cardFullUrl, overbooked: r.overbooked,
+        expiresAt: r.expiresAt,
         patient: { name: r.patient.fullName, email: r.patient.email, phone: r.patient.phone, birthDate: r.patient.birthDate, age: ageFrom(r.patient.birthDate), conditions: r.patient.healthConditions },
-        docs: r.docs.map((d) => ({ id: d.id, name: d.name, url: urls.get(d.id) ?? null })),
+        docs: r.docs.map((d) => ({ id: d.id, name: d.name, kind: d.kind, url: urls.get(d.id) ?? null })),
       };
     }),
   };

@@ -17,10 +17,10 @@ export function DeletePatientButton({ id, name }: { id: string; name: string }) 
             if (!r.ok) setError(r.error);
           });
         }}
-        className="rounded p-1 text-red-500 hover:bg-red-50 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-roseBrand-500 focus-visible:outline-none">
+        className="rounded p-1 text-danger hover:bg-danger-soft disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none">
         <Icon icon="lucide:trash-2" />
       </button>
-      {error && <span role="alert" className="text-xs text-red-700">{error}</span>}
+      {error && <span role="alert" className="text-xs text-danger">{error}</span>}
     </>
   );
 }

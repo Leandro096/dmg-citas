@@ -7,9 +7,8 @@ import { whatsappLink } from "@/lib/site";
 
 const LINKS = [
   { href: "#sobre-mi", label: "Sobre mí" },
-  { href: "#especialidades", label: "Especialidades" },
+  { href: "#servicios", label: "Servicios" },
   { href: "#proceso", label: "Mi enfoque" },
-  { href: "#testimonios", label: "Experiencias" },
 ];
 
 const ring = "focus-visible:ring-2 focus-visible:ring-roseBrand-600 focus-visible:outline-none";
@@ -36,11 +35,11 @@ export function Navbar() {
       <nav className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-5 sm:px-8 lg:px-10" aria-label="Principal">
         <a href="#inicio" className={`group flex items-center gap-3 rounded-full ${ring}`}>
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-roseBrand-700 text-white shadow-sm transition group-hover:scale-105">
-            <Icon icon="lucide:heart-pulse" className="h-5 w-5" />
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="none" className="-rotate-90" aria-hidden="true"><circle cx="11" cy="11" r="8" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeDasharray="30 50" /><circle cx="11" cy="11" r="8" stroke="#8fe3df" strokeWidth="3.5" strokeLinecap="round" strokeDasharray="12 50" strokeDashoffset="-34" /></svg>
           </span>
           <span>
             <span className="block font-semibold tracking-tight">{DOCTOR.name}</span>
-            <span className="hidden text-[10px] font-medium uppercase tracking-[.18em] text-roseBrand-700 sm:block dark:text-roseBrand-200">Nutrición clínica & estética</span>
+            <span className="hidden text-xs text-roseBrand-700 sm:block dark:text-roseBrand-200">Nutrióloga clínica y deportiva</span>
           </span>
         </a>
 
@@ -55,7 +54,7 @@ export function Navbar() {
             <Icon icon="lucide:sun" className="hidden h-4 w-4 dark:block" />
             <Icon icon="lucide:moon" className="h-4 w-4 dark:hidden" />
           </button>
-          <a href={whatsappLink()} className={`hidden rounded-full bg-roseBrand-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-roseBrand-800 sm:inline-flex ${ring}`}>Solicitar consulta</a>
+          <a href={whatsappLink()} className={`hidden rounded-full bg-roseBrand-700 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-roseBrand-800 sm:inline-flex ${ring}`}>Solicitar consulta</a>
           <button type="button" onClick={() => setOpen((o) => !o)} aria-label="Abrir menú" aria-expanded={open} aria-controls="mobile-menu" className={`${roundBtn} lg:hidden`}>
             <Icon icon="lucide:menu" className="h-5 w-5" />
           </button>

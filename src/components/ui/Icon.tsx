@@ -9,6 +9,11 @@ for (const set of iconData as (IconifyJSON & { prefix: string })[]) {
   for (const [name, icon] of Object.entries(set.icons)) {
     registry.set(`${set.prefix}:${name}`, { body: icon.body, w: icon.width ?? set.width ?? 16, h: icon.height ?? set.height ?? 16 });
   }
+  // Alias (p. ej. lucide:history → rotate-ccw-clock): comparten el cuerpo del ícono padre.
+  for (const [name, alias] of Object.entries(set.aliases ?? {})) {
+    const parent = registry.get(`${set.prefix}:${alias.parent}`);
+    if (parent) registry.set(`${set.prefix}:${name}`, parent);
+  }
 }
 
 export function Icon({ icon, className }: { icon: string; className?: string }) {

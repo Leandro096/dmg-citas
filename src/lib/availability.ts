@@ -19,8 +19,9 @@ export async function getWorkingDays(): Promise<number[]> {
 /**
  * Horarios del día = jornada laboral - citas en BD - eventos ocupados de Google Calendar.
  * Si Google falla, se degrada a solo-BD (la reserva atómica igual evita el overbooking entre citas).
+ * Con `override` (sobreturno) los horarios ocupados siguen disponibles, marcados como `busy`.
  */
-export async function getSlots(date: string): Promise<Slot[]> {
+export async function getSlots(date: string, excludeId?: string, override = false): Promise<Slot[]> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return [];
   const dow = new Date(`${date}T12:00:00Z`).getUTCDay();
   const now = localNow();
@@ -29,7 +30,7 @@ export async function getSlots(date: string): Promise<Slot[]> {
   const dayStart = localToUtc(date, "00:00");
   const dayEnd = new Date(dayStart.getTime() + 86400_000);
 
-  const [hours, booked] = await Promise.all([db().getWorkingHours(), db().getBookedRanges(dayStart, dayEnd)]);
+  const [hours, booked] = await Promise.all([db().getWorkingHours(), db().getBookedRanges(dayStart, dayEnd, excludeId)]);
   const blocks = hours.filter((h) => h.day === dow).sort((a, b) => a.start.localeCompare(b.start));
   if (!blocks.length) return [];
 
@@ -47,7 +48,8 @@ export async function getSlots(date: string): Promise<Slot[]> {
     for (let m = toMin(b.start); m + DOCTOR.slotMinutes <= toMin(b.end); m += DOCTOR.slotMinutes) {
       const s = localToUtc(date, toTime(m));
       const e = new Date(s.getTime() + DOCTOR.slotMinutes * 60_000);
-      slots.push({ time: toTime(m), available: m >= earliest && !taken.some((t) => t.start < e && t.end > s) });
+      const busy = taken.some((t) => t.start < e && t.end > s);
+      slots.push({ time: toTime(m), available: m >= earliest && (override || !busy), busy });
     }
   }
   return slots;
