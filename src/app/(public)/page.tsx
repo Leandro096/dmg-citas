@@ -210,7 +210,7 @@ export default function LandingPage() {
             </div>
           </div>
           <div className={`mt-8 flex flex-col gap-2 border-t border-roseBrand-200 pt-6 text-xs sm:flex-row sm:items-center sm:justify-between dark:border-white/10 ${muted}`}>
-            <p>© 2026 {DOCTOR.name}. Todos los derechos reservados.</p>
+            <p>© 2027 {DOCTOR.name}. Todos los derechos reservados.</p>
             <p>La información de este sitio no sustituye una evaluación profesional individual.</p>
           </div>
         </div>
